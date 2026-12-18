@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ingest/empty-state";
 import { TimelineDashboard } from "@/components/timeline/dashboard";
 import { loadTimeline } from "@/lib/timeline";
+import { loadInsights } from "@/server/insights-load";
 
 async function TimelineLoader() {
   await connection(); // read the database per request, never at build time
@@ -13,7 +14,7 @@ async function TimelineLoader() {
     return <EmptyState interventions={timeline.interventions} />;
   }
 
-  return <TimelineDashboard timeline={timeline} />;
+  return <TimelineDashboard timeline={timeline} insights={await loadInsights(timeline)} />;
 }
 
 function TimelineSkeleton() {

@@ -160,3 +160,35 @@ export const interventionActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 export type InterventionAction = z.infer<typeof interventionActionSchema>;
+
+// ---------------------------------------------------------- intelligence
+
+import { BRIEF_FOCUS, INSIGHT_CATEGORIES } from "./domain";
+import type { WindowDays } from "./analytics";
+
+const windowDays = z
+  .number("Choose 30, 90 or 120 days.")
+  .refine((v) => v === 30 || v === 90 || v === 120, "Choose 30, 90 or 120 days.")
+  .transform((v) => v as WindowDays);
+
+export const analyzeRequestSchema = z.object({ windowDays });
+export const briefRequestSchema = z.object({ windowDays, focus: z.enum(BRIEF_FOCUS, "Choose one of the listed focus areas.").default("general") });
+
+/** What Claude is asked to return. Plain schema (no refinements) so it is a simple JSON schema. */
+export const insightsAiSchema = z.object({
+  insights: z.array(
+    z.object({
+      title: z.string().describe("Short, neutral title"),
+      category: z.enum(INSIGHT_CATEGORIES),
+      observation: z.string().describe("One to three sentences describing the pattern; every number must appear in the cited facts"),
+      citationIds: z.array(z.string()).describe("Fact ids from the provided facts list that support the observation"),
+      questionsForClinician: z.array(z.string()).describe("One or two questions the person could ask at a visit"),
+    }),
+  ),
+});
+export type InsightsAi = z.infer<typeof insightsAiSchema>;
+
+export const briefQuestionsAiSchema = z.object({
+  questions: z.array(z.string()).describe("Three to five visit questions; every number must appear in the facts list"),
+});
+export type BriefQuestionsAi = z.infer<typeof briefQuestionsAiSchema>;

@@ -37,3 +37,15 @@ export function flagFor(
   if (refHigh !== null && value > refHigh) return "high";
   return "normal";
 }
+
+export const INSIGHT_CATEGORIES = ["sleep_biometrics", "symptom_pattern", "lab_trajectory", "intervention_shift"] as const;
+export type InsightCategory = (typeof INSIGHT_CATEGORIES)[number];
+
+export const BRIEF_FOCUS = ["general", "perimenopause_hrt", "sleep_fatigue", "lab_review"] as const;
+export type BriefFocus = (typeof BRIEF_FOCUS)[number];
+export const BRIEF_FOCUS_LABELS: Record<BriefFocus, string> = {
+  general: "General visit",
+  perimenopause_hrt: "Perimenopause / HRT follow-up",
+  sleep_fatigue: "Sleep & fatigue",
+  lab_review: "Lab review",
+};

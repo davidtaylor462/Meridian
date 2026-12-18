@@ -65,3 +65,18 @@ model SymptomLog {
 
   @@index([date])
 }
+
+model IntelligenceInsight {
+  id          String   @id @default(cuid())
+  windowDays  Int // 30 | 90 | 120
+  category    String // sleep_biometrics | symptom_pattern | lab_trajectory | intervention_shift
+  title       String
+  observation String
+  citations   String // JSON array of resolved facts
+  questions   String // JSON array of strings
+  inspect     String // JSON: { range, tracks, metrics }
+  source      String // ai | deterministic
+  generatedAt DateTime @default(now())
+
+  @@index([windowDays])
+}

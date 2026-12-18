@@ -14,6 +14,7 @@ async function main() {
     prisma.labResult.deleteMany(),
     prisma.intervention.deleteMany(),
     prisma.medicalProfile.deleteMany(),
+    prisma.intelligenceInsight.deleteMany(),
   ]);
 
   await prisma.medicalProfile.create({

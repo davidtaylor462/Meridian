@@ -129,3 +129,13 @@
     @apply font-sans;
   }
 }
+@media print {
+  @page { size: letter; margin: 10mm; }
+  html, body { background: #fff !important; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .brief-doc { font-size: 9pt; line-height: 1.3; }
+  .brief-doc > * + * { margin-top: 6pt !important; }
+  .brief-doc h1 { font-size: 16pt; }
+  .brief-doc section { padding-top: 4pt; }
+  nextjs-portal { display: none !important; }
+}

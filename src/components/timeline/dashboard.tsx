@@ -8,7 +8,11 @@ import { CheckInDialog } from "@/components/ingest/check-in-dialog";
 import { InterventionManager } from "@/components/ingest/intervention-manager";
 import { LabUploadDialog } from "@/components/ingest/lab-upload-dialog";
 import { WearableImportDialog } from "@/components/ingest/wearable-import-dialog";
-import { Button } from "@/components/ui/button";
+import { InsightsPanel } from "@/components/insights/insights-panel";
+import { Button, buttonVariants } from "@/components/ui/button";
+import Link from "next/link";
+import type { InspectTarget } from "@/lib/insights";
+import type { InsightsByWindow } from "@/server/insights-load";
 import { BiometricsTrack } from "./biometrics-track";
 import { BaselineBar } from "./baseline-bar";
 import { Controls } from "./controls";
@@ -22,7 +26,7 @@ import { LabTrack } from "./lab-track";
 import { SymptomsTrack } from "./symptoms-track";
 import { ALL_METRICS, type MetricKey, type TrackVisibility } from "./theme";
 
-export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
+export function TimelineDashboard({ timeline, insights }: { timeline: Timeline; insights: InsightsByWindow }) {
   const [range, setRange] = useState<RangePreset>(120);
   const [tracks, setTracks] = useState<TrackVisibility>({ biometrics: true, symptoms: true, labs: true, interventions: true });
   const [metrics, setMetrics] = useState<MetricKey[]>(ALL_METRICS);
@@ -37,6 +41,14 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
 
   const view = useMemo(() => sliceRange(timeline, range), [timeline, range]);
   const rows = useMemo(() => toRows(view.days), [view.days]);
+
+  const inspect = useCallback((t: InspectTarget) => {
+    setRange(t.range);
+    setTracks((prev) => ({ ...prev, ...Object.fromEntries(t.tracks.map((k) => [k, true])) }));
+    if (t.metrics.length > 0) setMetrics(t.metrics);
+    setSelectedDate(null);
+    requestAnimationFrame(() => document.getElementById("timeline-section")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
 
   const onHover = useCallback((ts: number | null) => setHoverTs((prev) => (prev === ts ? prev : ts)), []);
   const onSelect = useCallback((ts: number) => setSelectedDate(tsToDate(ts)), []);
@@ -68,6 +80,7 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
           <Button variant="outline" onClick={() => setLabsOpen(true)}>Upload labs</Button>
           <Button variant="outline" onClick={() => setWearablesOpen(true)}>Import wearables</Button>
           <Button variant="outline" onClick={() => setManagerOpen(true)}>Interventions</Button>
+          <Link href="/brief" className={buttonVariants({ variant: "outline" })}>Clinician brief</Link>
         </div>
       </header>
 
@@ -79,6 +92,9 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
         onSelectIntervention={setSelectedIntervention}
       />
 
+      <InsightsPanel byWindow={insights} onInspect={inspect} />
+
+      <div id="timeline-section" className="scroll-mt-4" />
       <div className="mb-6 space-y-3">
         <Controls range={range} onRange={setRange} tracks={tracks} onTracks={setTracks} metrics={metrics} onMetrics={setMetrics} />
       </div>
