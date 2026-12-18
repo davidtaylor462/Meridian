@@ -8,6 +8,7 @@ export interface SymptomEntry {
   severity: number;
   cycleBleeding: boolean;
   notes: string | null;
+  triggers: string[];
 }
 export interface ProfileDTO {
   id: string;
@@ -38,6 +39,7 @@ export interface LabPin {
   refLow: number | null;
   refHigh: number | null;
   flag: Flag;
+  labName?: string | null;
 }
 export interface InterventionBar {
   id: string;
@@ -59,11 +61,11 @@ export interface TimelineRows {
   wearables: {
     date: Date;
     source: string;
-    sleepMinutes: number;
-    deepSleepMinutes: number;
-    rhr: number;
-    hrv: number;
-    tempDeviation: number;
+    sleepMinutes: number | null;
+    deepSleepMinutes: number | null;
+    rhr: number | null;
+    hrv: number | null;
+    tempDeviation: number | null;
   }[];
   symptoms: {
     date: Date;
@@ -71,6 +73,7 @@ export interface TimelineRows {
     severity: number;
     cycleBleeding?: boolean;
     notes?: string | null;
+    triggers?: string | null;
   }[];
   labs: {
     testDate: Date;
@@ -80,6 +83,7 @@ export interface TimelineRows {
     refLow: number | null;
     refHigh: number | null;
     flag: string;
+    labName?: string | null;
   }[];
   interventions: {
     id?: string;
@@ -102,7 +106,8 @@ export interface TimelineRows {
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-function parseList(raw: string): string[] {
+function parseList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
   try {
     const v: unknown = JSON.parse(raw);
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -153,6 +158,7 @@ export function buildTimeline(rows: TimelineRows): Timeline {
       severity: s.severity,
       cycleBleeding: s.cycleBleeding ?? false,
       notes: s.notes ?? null,
+      triggers: parseList(s.triggers),
     });
     if (s.cycleBleeding) day.bleeding = true;
   }
@@ -167,6 +173,7 @@ export function buildTimeline(rows: TimelineRows): Timeline {
         refLow: l.refLow,
         refHigh: l.refHigh,
         flag: l.flag as Flag,
+        labName: l.labName ?? null,
       }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     interventions: rows.interventions

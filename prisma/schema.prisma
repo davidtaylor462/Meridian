@@ -35,7 +35,9 @@ model LabResult {
   refLow    Float?
   refHigh   Float?
   flag      String // low | normal | high
+  labName   String?
 
+  @@unique([testDate, biomarker])
   @@index([testDate])
 }
 
@@ -43,11 +45,11 @@ model WearableDailyMetric {
   id               String   @id @default(cuid())
   date             DateTime
   source           String
-  sleepMinutes     Int
-  deepSleepMinutes Int
-  rhr              Int
-  hrv              Float
-  tempDeviation    Float
+  sleepMinutes     Int?
+  deepSleepMinutes Int?
+  rhr              Int?
+  hrv              Float?
+  tempDeviation    Float?
 
   @@unique([date, source])
 }
@@ -59,6 +61,7 @@ model SymptomLog {
   severity      Int // 1-5
   cycleBleeding Boolean  @default(false)
   notes         String?
+  triggers      String? // JSON array: caffeine | alcohol | high_stress | travel
 
   @@index([date])
 }

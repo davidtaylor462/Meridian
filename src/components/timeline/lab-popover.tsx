@@ -13,7 +13,7 @@ export function LabPanelContent({ panel, allLabs }: { panel: LabPanel; allLabs: 
     <div className="space-y-3">
       <div>
         <p className="font-serif text-base">Lab panel</p>
-        <p className="text-xs text-[#7a746b]">{formatDay(tsOf(panel.date), true)} · {panel.results.length} {panel.results.length === 1 ? "result" : "results"}</p>
+        <p className="text-xs text-[#7a746b]">{formatDay(tsOf(panel.date), true)} · {panel.results.length} {panel.results.length === 1 ? "result" : "results"}{panel.results[0]?.labName ? ` · ${panel.results[0].labName}` : ""}</p>
       </div>
       <ul className="space-y-2.5">
         {panel.results.map((r) => {

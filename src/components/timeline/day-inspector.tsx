@@ -2,6 +2,7 @@
 
 import type { DayDetail } from "@/lib/analysis";
 import { formatDay, tsOf } from "@/lib/series";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatMetric } from "./format";
 import { ALL_METRICS, METRIC_DEFS, SYMPTOM_LABELS } from "./theme";
@@ -17,7 +18,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function DayInspector({ open, onOpenChange, detail }: { open: boolean; onOpenChange: (o: boolean) => void; detail: DayDetail | null }) {
+export function DayInspector({ open, onOpenChange, detail, onLogCheckIn }: { open: boolean; onOpenChange: (o: boolean) => void; detail: DayDetail | null; onLogCheckIn: (date: string) => void }) {
   const day = detail?.day ?? null;
   const hasWearables = day !== null && day.hrv !== null;
 
@@ -57,6 +58,7 @@ export function DayInspector({ open, onOpenChange, detail }: { open: boolean; on
                           {SYMPTOM_LABELS[s.type]} <strong>{s.severity}/5</strong>
                           {s.cycleBleeding ? <span className="text-[#7a746b]"> · bleeding day</span> : null}
                         </p>
+                        {s.triggers.length > 0 && <p className="text-xs text-[#7a746b]">Noted that day: {s.triggers.map((t) => t.replace("_", " ")).join(", ")}</p>}
                         {s.notes && <p className="text-xs italic text-[#52606d]">“{s.notes}”</p>}
                       </li>
                     ))}
@@ -64,6 +66,9 @@ export function DayInspector({ open, onOpenChange, detail }: { open: boolean; on
                 ) : (
                   <p className="text-[#7a746b]">No symptoms logged.</p>
                 )}
+                <Button variant="outline" size="sm" onClick={() => onLogCheckIn(detail.date)}>
+                  {day && day.symptoms.length > 0 ? "Edit check-in for this day" : "Log check-in for this day"}
+                </Button>
               </Section>
 
               <Section title="Interventions on this day">

@@ -117,8 +117,8 @@ describe("phase 2 data shape", () => {
       interventions: [],
     });
     expect(t.days[0].symptoms).toEqual([
-      { type: "night_sweats", severity: 4, cycleBleeding: true, notes: "Woke twice" },
-      { type: "fatigue", severity: 2, cycleBleeding: false, notes: null },
+      { type: "night_sweats", severity: 4, cycleBleeding: true, notes: "Woke twice", triggers: [] },
+      { type: "fatigue", severity: 2, cycleBleeding: false, notes: null, triggers: [] },
     ]);
     expect(t.days[0].bleeding).toBe(true);
     expect(t.days[0].deepSleepMinutes).toBe(60);
@@ -139,5 +139,40 @@ describe("phase 2 data shape", () => {
     expect(bad.profile?.surgicalHistory).toEqual([]);
     expect(bad.profile?.familyRisks).toEqual([]);
     expect(buildTimeline({ wearables: [], symptoms: [], labs: [], interventions: [] }).profile).toBeNull();
+  });
+});
+
+describe("phase 3 data shape", () => {
+  const d0 = new Date(Date.UTC(2026, 0, 1));
+  it("parses symptom triggers JSON and tolerates bad values", () => {
+    const t = buildTimeline({
+      wearables: [],
+      symptoms: [
+        { date: d0, symptomType: "mood", severity: 2, triggers: '["caffeine","travel"]' },
+        { date: d0, symptomType: "fatigue", severity: 3, triggers: "oops" },
+        { date: d0, symptomType: "joint_pain", severity: 1, triggers: null },
+      ],
+      labs: [],
+      interventions: [],
+    });
+    expect(t.days[0].symptoms.map((x) => x.triggers)).toEqual([["caffeine", "travel"], [], []]);
+  });
+  it("passes the lab name through", () => {
+    const t = buildTimeline({
+      wearables: [],
+      symptoms: [],
+      labs: [{ testDate: d0, biomarker: "TSH", value: 2, unit: "mIU/L", refLow: 0.4, refHigh: 4, flag: "normal", labName: "Quest" }],
+      interventions: [],
+    });
+    expect(t.labs[0].labName).toBe("Quest");
+  });
+  it("keeps null wearable metrics as null", () => {
+    const t = buildTimeline({
+      wearables: [{ date: d0, source: "Garmin", sleepMinutes: 400, deepSleepMinutes: null, rhr: 58, hrv: null, tempDeviation: null }],
+      symptoms: [],
+      labs: [],
+      interventions: [],
+    });
+    expect(t.days[0]).toMatchObject({ sleepMinutes: 400, deepSleepMinutes: null, rhr: 58, hrv: null, tempDeviation: null });
   });
 });

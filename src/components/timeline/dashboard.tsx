@@ -4,6 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { dayDetail } from "@/lib/analysis";
 import { formatDay, timeDomain, toRows, xTicks } from "@/lib/series";
 import { sliceRange, type InterventionBar, type RangePreset, type Timeline } from "@/lib/timeline";
+import { CheckInDialog } from "@/components/ingest/check-in-dialog";
+import { InterventionManager } from "@/components/ingest/intervention-manager";
+import { LabUploadDialog } from "@/components/ingest/lab-upload-dialog";
+import { WearableImportDialog } from "@/components/ingest/wearable-import-dialog";
+import { Button } from "@/components/ui/button";
 import { BiometricsTrack } from "./biometrics-track";
 import { BaselineBar } from "./baseline-bar";
 import { Controls } from "./controls";
@@ -25,6 +30,10 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedIntervention, setSelectedIntervention] = useState<InterventionBar | null>(null);
+  const [checkIn, setCheckIn] = useState<{ open: boolean; date: string | null }>({ open: false, date: null });
+  const [labsOpen, setLabsOpen] = useState(false);
+  const [wearablesOpen, setWearablesOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
 
   const view = useMemo(() => sliceRange(timeline, range), [timeline, range]);
   const rows = useMemo(() => toRows(view.days), [view.days]);
@@ -46,12 +55,20 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-10 text-[#1f1d1a]" onMouseLeave={() => onHover(null)}>
-      <header className="mb-6">
-        <p className="text-xs uppercase tracking-[0.18em] text-[#7a746b]">Longitudinal timeline</p>
-        <h1 className="font-serif text-4xl">Meridian</h1>
-        <p className="mt-1 text-sm text-[#7a746b]">
-          {formatDay(minTs, true)} – {formatDay(maxTs, true)} · biometrics, symptoms, labs and interventions on one axis
-        </p>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs uppercase tracking-[0.18em] text-[#7a746b]">Longitudinal timeline</p>
+          <h1 className="font-serif text-4xl">Meridian</h1>
+          <p className="mt-1 text-sm text-[#7a746b]">
+            {formatDay(minTs, true)} – {formatDay(maxTs, true)} · biometrics, symptoms, labs and interventions on one axis
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setCheckIn({ open: true, date: null })}>+ Log Check-In</Button>
+          <Button variant="outline" onClick={() => setLabsOpen(true)}>Upload labs</Button>
+          <Button variant="outline" onClick={() => setWearablesOpen(true)}>Import wearables</Button>
+          <Button variant="outline" onClick={() => setManagerOpen(true)}>Interventions</Button>
+        </div>
       </header>
 
       <BaselineBar
@@ -90,7 +107,18 @@ export function TimelineDashboard({ timeline }: { timeline: Timeline }) {
         )}
       </div>
 
-      <DayInspector open={selectedDate !== null} onOpenChange={(o) => !o && setSelectedDate(null)} detail={selectedDetail} />
+      <DayInspector
+        open={selectedDate !== null}
+        onOpenChange={(o) => !o && setSelectedDate(null)}
+        detail={selectedDetail}
+        onLogCheckIn={(date) => { setSelectedDate(null); setCheckIn({ open: true, date }); }}
+      />
+      {checkIn.open && (
+        <CheckInDialog key={checkIn.date ?? "today"} open onOpenChange={(o) => setCheckIn((c) => ({ ...c, open: o }))} days={timeline.days} initialDate={checkIn.date} />
+      )}
+      {labsOpen && <LabUploadDialog open onOpenChange={setLabsOpen} />}
+      {wearablesOpen && <WearableImportDialog open onOpenChange={setWearablesOpen} />}
+      {managerOpen && <InterventionManager open onOpenChange={setManagerOpen} interventions={timeline.interventions} />}
 
       <HistorySheet
         open={historyOpen}
