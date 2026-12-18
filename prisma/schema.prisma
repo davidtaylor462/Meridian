@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model MedicalProfile {
+  id                String  @id @default(cuid())
+  reproductiveStage String // perimenopause | menopause | post_menopause
+  birthYear         Int
+  surgicalHistory   String // JSON array
+  familyRisks       String // JSON array
+  notes             String?
+}
+
+model Intervention {
+  id        String    @id @default(cuid())
+  name      String
+  category  String // medication | hrt | supplement | lifestyle
+  dose      String?
+  startDate DateTime
+  endDate   DateTime?
+  notes     String?
+}
+
+model LabResult {
+  id        String   @id @default(cuid())
+  testDate  DateTime
+  biomarker String
+  value     Float
+  unit      String
+  refLow    Float?
+  refHigh   Float?
+  flag      String // low | normal | high
+
+  @@index([testDate])
+}
+
+model WearableDailyMetric {
+  id               String   @id @default(cuid())
+  date             DateTime
+  source           String
+  sleepMinutes     Int
+  deepSleepMinutes Int
+  rhr              Int
+  hrv              Float
+  tempDeviation    Float
+
+  @@unique([date, source])
+}
+
+model SymptomLog {
+  id            String   @id @default(cuid())
+  date          DateTime
+  symptomType   String // hot_flash | night_sweats | brain_fog | fatigue | mood | joint_pain | sleep_disruption
+  severity      Int // 1-5
+  cycleBleeding Boolean  @default(false)
+  notes         String?
+
+  @@index([date])
+}
