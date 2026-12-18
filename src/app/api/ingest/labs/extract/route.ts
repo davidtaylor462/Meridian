@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import { failResponse, internalError, okResponse } from "@/lib/api";
 import { sniffFileType } from "@/lib/file-sniff";
 import { ExtractError, extractLabReport } from "@/server/lab-extractor";
@@ -6,6 +7,12 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const TOO_BIG = "That file is larger than 10 MB.";
 
 export async function POST(req: Request) {
+  // The file is sent to an external AI service, so this needs consent and the user's AI opt-in.
+  const auth = await requireUser({ consent: true });
+  if (!auth.ok) return auth.response;
+  if (!auth.user.aiEnabled) {
+    return failResponse(403, { form: "AI processing is turned off in Settings. Turn it on to read a report, or enter the results by hand." }, "ai_disabled");
+  }
   const declared = Number(req.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BYTES + 64 * 1024) return failResponse(413, { file: TOO_BIG }, "too_large");
 

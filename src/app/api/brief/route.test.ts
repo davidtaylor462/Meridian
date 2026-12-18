@@ -7,6 +7,12 @@ vi.mock("@/lib/timeline", async (orig) => ({ ...(await orig<typeof import("@/lib
 vi.mock("@/server/insight-writer", async (orig) => ({ ...(await orig<typeof import("@/server/insight-writer")>()), writeBriefQuestions: m.write }));
 
 import { AiError } from "@/server/insight-writer";
+const auth = vi.hoisted(() => ({ requireUser: vi.fn() }));
+vi.mock("@/lib/auth", () => auth);
+const USER = { id: "u1", aiEnabled: true };
+const signedIn = (u: { id: string; aiEnabled: boolean } = USER) => auth.requireUser.mockReset().mockResolvedValue({ ok: true, user: u });
+const signedOut = () => auth.requireUser.mockResolvedValue({ ok: false, response: Response.json({ ok: false, code: "unauthenticated", errors: { form: "Sign in to continue." } }, { status: 401 }) });
+
 import { POST } from "./route";
 
 const add = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -17,7 +23,7 @@ const days: DayPoint[] = Array.from({ length: 60 }, (_, i) => ({
 const timeline: Timeline = { days, labs: [], interventions: [], profile: { id: "p", reproductiveStage: "perimenopause", birthYear: 1980, surgicalHistory: [], familyRisks: [], notes: null } };
 const post = (body: unknown) => POST(new Request("http://x/api/brief", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
 
-beforeEach(() => { m.load.mockReset().mockResolvedValue(timeline); m.write.mockReset(); });
+beforeEach(() => { signedIn(); m.load.mockReset().mockResolvedValue(timeline); m.write.mockReset(); });
 
 describe("POST /api/brief", () => {
   it("validates window and focus", async () => {
@@ -53,5 +59,27 @@ describe("POST /api/brief", () => {
     const r = await post({ windowDays: 30 });
     expect(r.status).toBe(500);
     expect(JSON.stringify(await r.json())).not.toContain("SQLITE");
+  });
+});
+
+describe("POST /api/brief (auth, consent, AI opt-out)", () => {
+  it("answers 401 when nobody is signed in", async () => {
+    signedOut();
+    expect((await post({ windowDays: 30 })).status).toBe(401);
+    expect(m.load).not.toHaveBeenCalled();
+  });
+  it("loads only the session user's timeline and requires consent", async () => {
+    m.write.mockResolvedValue(["a", "b", "c"]);
+    await post({ windowDays: 30 });
+    expect(m.load).toHaveBeenCalledWith("u1");
+    expect(auth.requireUser).toHaveBeenCalledWith({ consent: true });
+  });
+  it("uses deterministic questions and never calls the AI writer when the user opted out", async () => {
+    signedIn({ id: "u1", aiEnabled: false });
+    const body = await (await post({ windowDays: 30 })).json();
+    expect(m.write).not.toHaveBeenCalled();
+    expect(body.data.questionsSource).toBe("deterministic");
+    expect(body.data.questions.length).toBeGreaterThanOrEqual(3);
+    expect(body.data.note).toMatch(/turned off/i);
   });
 });

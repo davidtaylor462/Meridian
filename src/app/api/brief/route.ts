@@ -1,4 +1,6 @@
+import { requireUser } from "@/lib/auth";
 import { computeAnalytics, payloadFacts } from "@/lib/analytics";
+import { ageBand } from "@/lib/privacy";
 import { failResponse, internalError, okResponse, readJson, zodErrors } from "@/lib/api";
 import { buildBrief } from "@/lib/brief";
 import { deterministicInsights, questionsFromInsights } from "@/lib/insights";
@@ -7,6 +9,9 @@ import { loadTimeline } from "@/lib/timeline";
 import { AiError, writeBriefQuestions } from "@/server/insight-writer";
 
 export async function POST(req: Request) {
+  const auth = await requireUser({ consent: true });
+  if (!auth.ok) return auth.response;
+  const { user } = auth;
   const body = await readJson(req);
   if (!body.ok) return body.response;
   const parsed = briefRequestSchema.safeParse(body.value);
@@ -14,7 +19,7 @@ export async function POST(req: Request) {
   const { windowDays, focus } = parsed.data;
 
   try {
-    const timeline = await loadTimeline();
+    const timeline = await loadTimeline(user.id);
     const payload = computeAnalytics(timeline, windowDays);
     const facts = payloadFacts(payload);
     const fallback = () => questionsFromInsights(deterministicInsights(payload, facts), focus, 5);
@@ -24,11 +29,14 @@ export async function POST(req: Request) {
     let note: string | null = null;
     if (!payload.hasData) {
       questions = fallback();
+    } else if (!user.aiEnabled) {
+      questions = fallback();
+      note = "AI writing is turned off in Settings. Questions were generated directly from your data.";
     } else {
       try {
         questions = await writeBriefQuestions({
           payload, facts, focus,
-          context: { stage: timeline.profile?.reproductiveStage ?? "unknown", surgicalHistory: timeline.profile?.surgicalHistory ?? [], familyRisks: timeline.profile?.familyRisks ?? [] },
+          context: { stage: timeline.profile?.reproductiveStage ?? "unknown", ageRange: timeline.profile ? ageBand(timeline.profile.birthYear) : undefined, surgicalHistory: timeline.profile?.surgicalHistory ?? [], familyRisks: timeline.profile?.familyRisks ?? [] },
         });
         questionsSource = "ai";
       } catch (e) {

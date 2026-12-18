@@ -10,8 +10,8 @@ export interface InsightSet {
 export type InsightsByWindow = Record<WindowDays, InsightSet>;
 
 /** Saved insights per window; windows never refreshed show live basic cards from the same maths. */
-export async function loadInsights(timeline: Timeline): Promise<InsightsByWindow> {
-  const rows = await prisma.intelligenceInsight.findMany({ orderBy: { generatedAt: "asc" } });
+export async function loadInsights(timeline: Timeline, userId: string): Promise<InsightsByWindow> {
+  const rows = await prisma.intelligenceInsight.findMany({ where: { userId }, orderBy: { generatedAt: "asc" } });
   const out = {} as InsightsByWindow;
   for (const w of WINDOWS) {
     const stored = rows.filter((r) => r.windowDays === w).map(rowToInsight);

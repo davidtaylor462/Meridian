@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { describeError } from "./privacy";
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; code?: string; errors: Record<string, string> };
 
@@ -32,6 +33,19 @@ export async function readJson(req: Request): Promise<{ ok: true; value: unknown
 
 /** Log details server-side; return a generic message to the client. */
 export function internalError(error: unknown, label: string): Response {
-  console.error(`${label} failed`, error);
+  // Never log the error object or message: they can echo query text or health data.
+  console.error(`${label} failed:`, describeError(error));
   return failResponse(500, { form: "Something went wrong while saving. Please try again." }, "internal");
 }
+
+/** CSRF defence for state-changing routes: a browser-sent Origin must match this host (requests with no Origin pass). */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host);
+  } catch {
+    return false;
+  }
+}
+export const crossOriginResponse = () => failResponse(403, { form: "That request came from another site." }, "cross_origin");

@@ -1,3 +1,4 @@
+import { decryptField, isUnreadable } from "./crypto";
 import { prisma } from "./db";
 import type { Flag, ReproductiveStage, SymptomType } from "./domain";
 
@@ -17,6 +18,8 @@ export interface ProfileDTO {
   surgicalHistory: string[];
   familyRisks: string[];
   notes: string | null;
+  /** Saved details exist but could not be decrypted (missing or wrong ENCRYPTION_KEY). Shown as a warning, never as empty. */
+  unreadable?: boolean;
 }
 
 export interface DayPoint {
@@ -101,6 +104,7 @@ export interface TimelineRows {
     surgicalHistory: string;
     familyRisks: string;
     notes: string | null;
+    unreadable?: boolean;
   } | null;
 }
 
@@ -195,6 +199,7 @@ export function buildTimeline(rows: TimelineRows): Timeline {
           surgicalHistory: parseList(rows.profile.surgicalHistory),
           familyRisks: parseList(rows.profile.familyRisks),
           notes: rows.profile.notes,
+          ...(rows.profile.unreadable ? { unreadable: true } : {}),
         }
       : null,
   };
@@ -215,13 +220,31 @@ export function sliceRange(t: Timeline, range: RangePreset): Timeline {
   };
 }
 
-export async function loadTimeline(): Promise<Timeline> {
+function openProfile(p: { id: string; reproductiveStage: string; birthYear: number; surgicalHistory: string; familyRisks: string; notes: string | null }) {
+  const surgicalHistory = decryptField(p.surgicalHistory) ?? "[]";
+  const familyRisks = decryptField(p.familyRisks) ?? "[]";
+  const notes = decryptField(p.notes);
+  if ([surgicalHistory, familyRisks, notes].some(isUnreadable)) {
+    return { ...p, surgicalHistory: "[]", familyRisks: "[]", notes: null, unreadable: true };
+  }
+  return { ...p, surgicalHistory, familyRisks, notes };
+}
+
+/** One user's timeline. Every query is scoped by `userId`, and encrypted free text is decrypted here and nowhere else. */
+export async function loadTimeline(userId: string): Promise<Timeline> {
+  const where = { userId };
   const [wearables, symptoms, labs, interventions, profile] = await Promise.all([
-    prisma.wearableDailyMetric.findMany({ orderBy: { date: "asc" } }),
-    prisma.symptomLog.findMany(),
-    prisma.labResult.findMany({ orderBy: { testDate: "asc" } }),
-    prisma.intervention.findMany({ orderBy: { startDate: "asc" } }),
-    prisma.medicalProfile.findFirst(),
+    prisma.wearableDailyMetric.findMany({ where, orderBy: { date: "asc" } }),
+    prisma.symptomLog.findMany({ where }),
+    prisma.labResult.findMany({ where, orderBy: { testDate: "asc" } }),
+    prisma.intervention.findMany({ where, orderBy: { startDate: "asc" } }),
+    prisma.medicalProfile.findFirst({ where }),
   ]);
-  return buildTimeline({ wearables, symptoms, labs, interventions, profile });
+  return buildTimeline({
+    wearables,
+    labs,
+    symptoms: symptoms.map((s) => ({ ...s, notes: decryptField(s.notes) })),
+    interventions: interventions.map((i) => ({ ...i, notes: decryptField(i.notes) })),
+    profile: profile ? openProfile(profile) : null,
+  });
 }

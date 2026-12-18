@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { AnalyticsPayload, Fact } from "@/lib/analytics";
 import { BRIEF_FOCUS_LABELS, type BriefFocus } from "@/lib/domain";
+import { describeError, deidentifyForAi } from "@/lib/privacy";
 import { guardAiInsights, textIsGrounded, type Insight } from "@/lib/insights";
 import { briefQuestionsAiSchema, insightsAiSchema, type BriefQuestionsAi, type InsightsAi } from "@/lib/schemas";
 
@@ -14,6 +15,8 @@ export class AiError extends Error {
 export type AiClient = { messages: { parse(params: never): Promise<unknown> } };
 export interface ProfileContext {
   stage: string;
+  /** Five-year age band, e.g. "45-49". Never a birth year or exact age. */
+  ageRange?: string;
   surgicalHistory: string[];
   familyRisks: string[];
 }
@@ -51,14 +54,15 @@ async function callParse<T>(client: AiClient, system: string, user: unknown, sch
       model: process.env.MERIDIAN_INSIGHT_MODEL?.trim() || DEFAULT_MODEL,
       max_tokens: 8000,
       system,
-      messages: [{ role: "user", content: JSON.stringify(user) }],
+      // Every string leaves through the de-identifier; numbers, ids and dates (the facts) are untouched.
+      messages: [{ role: "user", content: JSON.stringify(deidentifyForAi(user)) }],
       output_config: { format: zodOutputFormat(schema) },
     } as never)) as typeof response;
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) throw new AiError(429, "rate_limited", "The writing service is busy right now. Try again in a moment.");
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new AiError(502, "upstream_auth", "The configured Anthropic API key was rejected.");
     if (e instanceof Anthropic.APIError) {
-      console.error("Anthropic request failed", e.status, e.message);
+      console.error("Anthropic request failed:", describeError(e));
       throw new AiError(502, "upstream", "The writing service returned an error.");
     }
     throw e;

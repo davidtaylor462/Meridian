@@ -4,6 +4,12 @@ const extract = vi.hoisted(() => vi.fn());
 vi.mock("@/server/lab-extractor", async (orig) => ({ ...(await orig<typeof import("@/server/lab-extractor")>()), extractLabReport: extract }));
 
 import { ExtractError } from "@/server/lab-extractor";
+const auth = vi.hoisted(() => ({ requireUser: vi.fn() }));
+vi.mock("@/lib/auth", () => auth);
+const USER = { id: "u1", aiEnabled: true };
+const signedIn = (u: { id: string; aiEnabled: boolean } = USER) => auth.requireUser.mockReset().mockResolvedValue({ ok: true, user: u });
+const signedOut = () => auth.requireUser.mockResolvedValue({ ok: false, response: Response.json({ ok: false, code: "unauthenticated", errors: { form: "Sign in to continue." } }, { status: 401 }) });
+
 import { POST } from "./route";
 
 const upload = (file?: File, headers: Record<string, string> = {}) => {
@@ -14,7 +20,7 @@ const upload = (file?: File, headers: Record<string, string> = {}) => {
 const pdf = () => new File([new TextEncoder().encode("%PDF-1.4 hello")], "r.pdf", { type: "application/pdf" });
 const result = { reportDate: "2026-12-01", labName: null, results: [{ biomarker: "Ferritin", value: 44, unit: "ng/mL", refLow: null, refHigh: null, flag: "normal" }] };
 
-beforeEach(() => extract.mockReset().mockResolvedValue(result));
+beforeEach(() => { signedIn(); extract.mockReset().mockResolvedValue(result); });
 
 describe("POST /api/ingest/labs/extract", () => {
   it("extracts a valid PDF", async () => {
@@ -52,5 +58,24 @@ describe("POST /api/ingest/labs/extract", () => {
     const r = await upload(pdf());
     expect(r.status).toBe(500);
     expect(JSON.stringify(await r.json())).not.toContain("secret");
+  });
+});
+
+describe("POST /api/ingest/labs/extract (auth, consent, AI opt-out)", () => {
+  it("answers 401 when nobody is signed in and never calls the extractor", async () => {
+    signedOut();
+    expect((await upload(pdf())).status).toBe(401);
+    expect(extract).not.toHaveBeenCalled();
+  });
+  it("requires consent, because the file goes to an external AI service", async () => {
+    await upload(pdf());
+    expect(auth.requireUser).toHaveBeenCalledWith({ consent: true });
+  });
+  it("answers 403 ai_disabled and never calls the extractor when the user opted out of AI", async () => {
+    signedIn({ id: "u1", aiEnabled: false });
+    const r = await upload(pdf());
+    expect(r.status).toBe(403);
+    expect((await r.json()).code).toBe("ai_disabled");
+    expect(extract).not.toHaveBeenCalled();
   });
 });

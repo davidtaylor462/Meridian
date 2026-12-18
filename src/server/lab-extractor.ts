@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { canonicalBiomarker, resolveFlag } from "@/lib/biomarkers";
 import type { Flag } from "@/lib/domain";
 import type { SniffedType } from "@/lib/file-sniff";
+import { describeError, redactText } from "@/lib/privacy";
 import { labExtractionSchema, type LabExtraction } from "@/lib/schemas";
 
 export class ExtractError extends Error {
@@ -25,7 +26,8 @@ Copy only what is printed on the document. Do not interpret results, do not diag
 - value must be a number; if a result is printed like "<0.5", use the number 0.5.
 - refLow / refHigh: the printed reference range bounds; use null when a bound is not printed.
 - flag: only if the report itself marks the result low or high (L / H); otherwise null.
-- Use the analyte name exactly as printed.`;
+- Use the analyte name exactly as printed.
+- Do not copy or transcribe any patient name, date of birth, address, phone number, email or identification number. Leave them out of every field, including labName (use only the laboratory's own name).`;
 
 const MEDIA: Record<Exclude<SniffedType, "pdf">, "image/png" | "image/jpeg" | "image/webp"> = {
   png: "image/png",
@@ -74,7 +76,7 @@ export async function extractLabReport(
       throw new ExtractError(502, "upstream_auth", "The configured Anthropic API key was rejected. Check ANTHROPIC_API_KEY.");
     }
     if (e instanceof Anthropic.APIError) {
-      console.error("Anthropic request failed", e.status, e.message);
+      console.error("Anthropic request failed:", describeError(e));
       throw new ExtractError(502, "upstream", "The extraction service returned an error. Please try again.");
     }
     throw e;
@@ -99,5 +101,5 @@ export async function extractLabReport(
     .map((r) => ({ ...r, flag: resolveFlag(r) }));
 
   if (results.length === 0) throw new ExtractError(422, "no_results", "No numeric lab results were found in this file.");
-  return { reportDate: out.reportDate, labName: out.labName?.trim() || null, results };
+  return { reportDate: out.reportDate, labName: (out.labName && redactText(out.labName).trim()) || null, results };
 }

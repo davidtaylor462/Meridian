@@ -1,5 +1,6 @@
 "use client";
 
+import { HealthNotice } from "@/components/notice/health-notice";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ export function InsightsPanel({ byWindow, onInspect }: Props) {
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="font-serif text-2xl">Patterns in your data</h2>
-          <p className="text-xs text-[#7a746b]">Observations only, to help you prepare for a visit. Not medical advice or diagnosis.</p>
+          <HealthNotice />
         </div>
         <div className="flex items-center gap-2">
           <div role="group" aria-label="Insight window" className="flex gap-1">

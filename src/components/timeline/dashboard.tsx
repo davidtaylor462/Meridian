@@ -11,6 +11,7 @@ import { WearableImportDialog } from "@/components/ingest/wearable-import-dialog
 import { InsightsPanel } from "@/components/insights/insights-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
+import { HealthNotice } from "@/components/notice/health-notice";
 import type { InspectTarget } from "@/lib/insights";
 import type { InsightsByWindow } from "@/server/insights-load";
 import { BiometricsTrack } from "./biometrics-track";
@@ -81,6 +82,7 @@ export function TimelineDashboard({ timeline, insights }: { timeline: Timeline; 
           <Button variant="outline" onClick={() => setWearablesOpen(true)}>Import wearables</Button>
           <Button variant="outline" onClick={() => setManagerOpen(true)}>Interventions</Button>
           <Link href="/brief" className={buttonVariants({ variant: "outline" })}>Clinician brief</Link>
+          <Link href="/settings" className={buttonVariants({ variant: "ghost" })}>Privacy</Link>
         </div>
       </header>
 
@@ -146,7 +148,7 @@ export function TimelineDashboard({ timeline, insights }: { timeline: Timeline; 
       <ImpactDialog intervention={selectedIntervention} days={timeline.days} onClose={() => setSelectedIntervention(null)} />
 
       <footer className="mt-10 border-t border-[#e7e2d9] pt-4 text-xs text-[#7a746b]">
-        Observations only, not medical advice or diagnosis.
+        <HealthNotice className="" />
       </footer>
     </main>
   );

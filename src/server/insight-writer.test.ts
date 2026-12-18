@@ -58,3 +58,41 @@ describe("writeBriefQuestions", () => {
     await expect(writeBriefQuestions({ payload: p, facts, context: ctx, focus: "general" }, { client: fake({ stop_reason: "end_turn", parsed_output: { questions: ["Is 77 a concern?", "Should I stop taking my patch?"] } }).client })).rejects.toMatchObject({ code: "ungrounded" });
   });
 });
+
+describe("de-identification before every Anthropic call", () => {
+  const dirty = {
+    stage: "perimenopause",
+    ageRange: "45-49",
+    surgicalHistory: ["Hysterectomy 2019, seen by clinic at 12 Elm Street, call 555-123-4567"],
+    familyRisks: ["Mother, MRN: 99887766, email mom@example.com"],
+  };
+  const sent = async (fn: (client: ReturnType<typeof fake>["client"]) => Promise<unknown>) => {
+    const { client, parse } = fake({ stop_reason: "end_turn", parsed_output: { insights: [], questions: ["a", "b", "c"] } });
+    await fn(client).catch(() => {});
+    return JSON.stringify(parse.mock.calls[0]);
+  };
+  it("redacts identifiers from the insight request and sends an age band, never a birth year", async () => {
+    const body = await sent((client) => writeInsights({ payload: p, facts, context: dirty }, { client }));
+    for (const leak of ["555-123-4567", "99887766", "mom@example.com", "12 Elm", "1980"]) expect(body).not.toContain(leak);
+    expect(body).toContain("45-49");
+    expect(body).toContain("Hysterectomy 2019"); // clinical content stays
+  });
+  it("redacts identifiers from the brief request too", async () => {
+    const body = await sent((client) => writeBriefQuestions({ payload: p, facts, context: dirty, focus: "general" }, { client }));
+    for (const leak of ["555-123-4567", "99887766", "mom@example.com", "12 Elm"]) expect(body).not.toContain(leak);
+  });
+  it("leaves fact numbers and ids untouched so grounding still works", async () => {
+    const { client, parse } = fake({ stop_reason: "end_turn", parsed_output: { insights: [goodInsight] } });
+    await writeInsights({ payload: p, facts, context: dirty }, { client });
+    const user = JSON.parse((parse.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content);
+    expect(user.facts.find((f: { id: string }) => f.id === "wearable.hrv.recent").value).toBe(38);
+  });
+  it("does not write the upstream error message to the server log", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = new Anthropic.APIError(500, { error: { message: "echo: Ferritin 28 for jane@example.com" } } as never, "echo: Ferritin 28 for jane@example.com", new Headers());
+    await expect(writeInsights({ payload: p, facts, context: dirty }, { client: { messages: { parse: async () => { throw e; } } } })).rejects.toMatchObject({ code: "upstream" });
+    expect(JSON.stringify(err.mock.calls)).not.toMatch(/Ferritin|jane|echo/);
+    err.mockRestore();
+  });
+});
+

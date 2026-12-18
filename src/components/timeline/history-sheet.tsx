@@ -65,6 +65,7 @@ function ProfileForm({ profile, onDone }: { profile: ProfileDTO; onDone: () => v
 
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      {profile.unreadable && <p role="alert" className="rounded-md border border-[#e3c4b9] bg-[#fbf1ed] px-3 py-2 text-sm text-[#8a4a36]">Some saved details can&apos;t be read because the encryption key is missing or has changed. They are not lost, but saving is blocked until the original key is restored.</p>}
       <div className="space-y-1.5">
         <Label htmlFor="stage">Reproductive stage</Label>
         <select

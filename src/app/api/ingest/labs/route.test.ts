@@ -6,12 +6,18 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 
+const auth = vi.hoisted(() => ({ requireUser: vi.fn() }));
+vi.mock("@/lib/auth", () => auth);
+const USER = { id: "u1", aiEnabled: true };
+const signedIn = (u: { id: string; aiEnabled: boolean } = USER) => auth.requireUser.mockReset().mockResolvedValue({ ok: true, user: u });
+const signedOut = () => auth.requireUser.mockResolvedValue({ ok: false, response: Response.json({ ok: false, code: "unauthenticated", errors: { form: "Sign in to continue." } }, { status: 401 }) });
+
 import { POST } from "./route";
 
 const post = (body: unknown) => POST(new Request("http://x/api/ingest/labs", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
 const res = (biomarker: string, value: number, extra = {}) => ({ biomarker, value, unit: "u", refLow: 10, refHigh: 50, flag: null, ...extra });
 
-beforeEach(() => {
+beforeEach(() => { signedIn();
   db.labResult.findMany.mockReset().mockResolvedValue([]);
   db.labResult.upsert.mockReset().mockResolvedValue({});
   db.$transaction.mockClear();
@@ -25,8 +31,8 @@ describe("POST /api/ingest/labs", () => {
     expect(await r.json()).toEqual({ ok: true, data: { created: 2, updated: 1 } });
     const d = new Date("2026-12-01T00:00:00Z");
     expect(db.labResult.upsert).toHaveBeenCalledWith({
-      where: { testDate_biomarker: { testDate: d, biomarker: "Ferritin" } },
-      create: { testDate: d, biomarker: "Ferritin", value: 5, unit: "u", refLow: 10, refHigh: 50, flag: "low", labName: "Quest" },
+      where: { userId_testDate_biomarker: { userId: "u1", testDate: d, biomarker: "Ferritin" } },
+      create: { userId: "u1", testDate: d, biomarker: "Ferritin", value: 5, unit: "u", refLow: 10, refHigh: 50, flag: "low", labName: "Quest" },
       update: { value: 5, unit: "u", refLow: 10, refHigh: 50, flag: "low", labName: "Quest" },
     });
     expect(db.labResult.upsert.mock.calls[2][0].create.flag).toBe("high"); // no range → keeps the printed flag
@@ -51,5 +57,17 @@ describe("POST /api/ingest/labs", () => {
     const r = await post({ reportDate: "2026-12-01", results: [res("TSH", 2)] });
     expect(r.status).toBe(500);
     expect(JSON.stringify(await r.json())).not.toContain("SQLITE");
+  });
+});
+
+describe("POST /api/ingest/labs (auth)", () => {
+  it("answers 401 and writes nothing when nobody is signed in", async () => {
+    signedOut();
+    expect((await post({ reportDate: "2026-12-01", results: [res("TSH", 2)] })).status).toBe(401);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+  it("only looks at the session user's existing results", async () => {
+    await post({ reportDate: "2026-12-01", results: [res("TSH", 2)] });
+    expect(db.labResult.findMany.mock.calls[0][0].where.userId).toBe("u1");
   });
 });

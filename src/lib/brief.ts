@@ -1,3 +1,4 @@
+import { NOTICE_SHORT } from "./notice";
 import { SYMPTOM_NAMES, type AnalyticsPayload, type WearableKey, type WindowDays } from "./analytics";
 import { BRIEF_FOCUS_LABELS, type BriefFocus, type Flag, type SymptomType } from "./domain";
 import { STAGES } from "./profile";
@@ -76,7 +77,7 @@ export function buildBrief(input: {
     questions: input.questions,
     questionsSource: input.questionsSource,
     note: input.note,
-    disclaimer: "Prepared from self-tracked data to support a conversation with a clinician. Observations only. Not medical advice or diagnosis.",
+    disclaimer: `Prepared from self-tracked data to support a conversation with a clinician. ${NOTICE_SHORT}`,
   };
 }
 

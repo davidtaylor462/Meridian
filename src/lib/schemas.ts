@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { DATA_STREAMS, DELETE_PHRASE } from "./data-controls";
 import { INTERVENTION_CATEGORIES, SYMPTOM_TYPES, TRIGGERS } from "./domain";
+import { NOTICE_VERSION } from "./notice";
 
 const validDate = (s: string) => {
   const d = new Date(`${s}T00:00:00Z`);
@@ -192,3 +194,18 @@ export const briefQuestionsAiSchema = z.object({
   questions: z.array(z.string()).describe("Three to five visit questions; every number must appear in the facts list"),
 });
 export type BriefQuestionsAi = z.infer<typeof briefQuestionsAiSchema>;
+
+// ---- Privacy controls (Phase 5)
+export const deleteRequestSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("stream"), stream: z.enum(DATA_STREAMS) }),
+  z.object({ scope: z.literal("all"), confirm: z.literal(DELETE_PHRASE, { error: `Type ${DELETE_PHRASE} to confirm.` }) }),
+  z.object({ scope: z.literal("account"), confirm: z.literal(DELETE_PHRASE, { error: `Type ${DELETE_PHRASE} to confirm.` }) }),
+]);
+export type DeleteRequest = z.infer<typeof deleteRequestSchema>;
+
+export const settingsRequestSchema = z.object({ aiEnabled: z.boolean() });
+export const consentRequestSchema = z.object({ notice: z.literal(NOTICE_VERSION, { error: "That notice version is not current." }) });
+export const exportQuerySchema = z
+  .object({ format: z.enum(["json", "csv"]).default("json"), stream: z.enum(DATA_STREAMS).optional() })
+  .refine((q) => q.format === "json" || !!q.stream, { path: ["stream"], message: "Choose which data to export as CSV." });
+

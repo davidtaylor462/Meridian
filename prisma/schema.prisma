@@ -7,27 +7,60 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id        String   @id @default(cuid())
+  email     String?  @unique
+  aiEnabled Boolean  @default(true) // false: nothing is sent to an external AI service
+  createdAt DateTime @default(now())
+
+  profile       MedicalProfile?
+  interventions Intervention[]
+  labs          LabResult[]
+  wearables     WearableDailyMetric[]
+  symptoms      SymptomLog[]
+  insights      IntelligenceInsight[]
+  consents      ConsentRecord[]
+}
+
+model ConsentRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notice     String // version of the Non-Diagnostic Health Notice that was accepted
+  acceptedAt DateTime @default(now())
+
+  @@index([userId, notice])
+}
+
 model MedicalProfile {
   id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   reproductiveStage String // perimenopause | menopause | post_menopause
   birthYear         Int
-  surgicalHistory   String // JSON array
-  familyRisks       String // JSON array
-  notes             String?
+  surgicalHistory   String // JSON array (encrypted at rest)
+  familyRisks       String // JSON array (encrypted at rest)
+  notes             String? // encrypted at rest
 }
 
 model Intervention {
   id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
   category  String // medication | hrt | supplement | lifestyle
   dose      String?
   startDate DateTime
   endDate   DateTime?
-  notes     String?
+  notes     String? // encrypted at rest
+
+  @@index([userId])
 }
 
 model LabResult {
   id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   testDate  DateTime
   biomarker String
   value     Float
@@ -37,12 +70,14 @@ model LabResult {
   flag      String // low | normal | high
   labName   String?
 
-  @@unique([testDate, biomarker])
-  @@index([testDate])
+  @@unique([userId, testDate, biomarker])
+  @@index([userId, testDate])
 }
 
 model WearableDailyMetric {
   id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   date             DateTime
   source           String
   sleepMinutes     Int?
@@ -51,23 +86,27 @@ model WearableDailyMetric {
   hrv              Float?
   tempDeviation    Float?
 
-  @@unique([date, source])
+  @@unique([userId, date, source])
 }
 
 model SymptomLog {
   id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   date          DateTime
   symptomType   String // hot_flash | night_sweats | brain_fog | fatigue | mood | joint_pain | sleep_disruption
   severity      Int // 1-5
   cycleBleeding Boolean  @default(false)
-  notes         String?
+  notes         String? // encrypted at rest
   triggers      String? // JSON array: caffeine | alcohol | high_stress | travel
 
-  @@index([date])
+  @@index([userId, date])
 }
 
 model IntelligenceInsight {
   id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   windowDays  Int // 30 | 90 | 120
   category    String // sleep_biometrics | symptom_pattern | lab_trajectory | intervention_shift
   title       String
@@ -78,5 +117,5 @@ model IntelligenceInsight {
   source      String // ai | deterministic
   generatedAt DateTime @default(now())
 
-  @@index([windowDays])
+  @@index([userId, windowDays])
 }

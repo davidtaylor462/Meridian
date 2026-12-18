@@ -77,6 +77,22 @@ describe("extractLabReport", () => {
   });
 });
 
+describe("privacy in the lab extractor", () => {
+  it("tells the model to leave identifiers out and redacts the lab name it returns", async () => {
+    const { client, parse } = fake({ stop_reason: "end_turn", parsed_output: { ...good, labName: "Quest, MRN: 55512345, call 555-123-4567" } });
+    const r = await extractLabReport(pdf, { client });
+    expect(r.labName).not.toMatch(/55512345|555-123-4567/);
+    expect(((parse.mock.calls[0] as unknown as [{ system: string }])[0]).system).toMatch(/do not (copy|transcribe).*(name|identif)/i);
+  });
+  it("does not write the upstream error message to the server log", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = new Anthropic.APIError(500, { error: { message: "echo: Ferritin 28 for jane@example.com" } } as never, "echo: Ferritin 28 for jane@example.com", new Headers());
+    await expect(extractLabReport(pdf, { client: { messages: { parse: async () => { throw e; } } } })).rejects.toMatchObject({ code: "upstream" });
+    expect(JSON.stringify(err.mock.calls)).not.toMatch(/Ferritin|jane|echo/);
+    err.mockRestore();
+  });
+});
+
 describe("sampleLabExtraction", () => {
   it("is a valid, observational sample dated two days before today", () => {
     const s = sampleLabExtraction("2026-12-18");
