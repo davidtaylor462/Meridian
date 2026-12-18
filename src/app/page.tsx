@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TimelineDashboard } from "@/components/timeline/dashboard";
 import { loadTimeline } from "@/lib/timeline";
 
@@ -9,7 +10,7 @@ async function TimelineLoader() {
 
   if (timeline.days.length === 0) {
     return (
-      <main className="mx-auto max-w-xl px-6 py-24 text-[#1f1d1a]">
+      <main className="mx-auto w-full max-w-xl px-6 py-24 text-[#1f1d1a]">
         <h1 className="font-serif text-3xl">Meridian</h1>
         <p className="mt-4 text-[#7a746b]">
           No data yet. Create the demo timeline by running{" "}
@@ -22,9 +23,21 @@ async function TimelineLoader() {
   return <TimelineDashboard timeline={timeline} />;
 }
 
+function TimelineSkeleton() {
+  return (
+    <main className="mx-auto w-full max-w-6xl space-y-6 px-6 py-10" aria-busy="true" aria-label="Loading timeline">
+      <Skeleton className="h-10 w-48" />
+      <Skeleton className="h-20 w-full" />
+      <Skeleton className="h-9 w-80" />
+      <Skeleton className="h-52 w-full" />
+      <Skeleton className="h-44 w-full" />
+    </main>
+  );
+}
+
 export default function Home() {
   return (
-    <Suspense fallback={<main className="mx-auto max-w-5xl px-6 py-10 text-sm text-[#7a746b]">Loading timeline…</main>}>
+    <Suspense fallback={<TimelineSkeleton />}>
       <TimelineLoader />
     </Suspense>
   );

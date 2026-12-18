@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addMovingAverage, toRows, xTicks, describeLab } from "./series";
+import { addMovingAverage, toRows, xTicks, describeLab, timeDomain } from "./series";
 import type { DayPoint, LabPin } from "./timeline";
 
 const day = (date: string, over: Partial<DayPoint> = {}): DayPoint => ({
-  date, sleepHours: 7, deepSleepHours: 1, rhr: 60, hrv: 40, tempDeviation: 0,
-  symptomMax: null, symptomsByType: {}, ...over,
+  date, sleepMinutes: 420, deepSleepMinutes: 60, rhr: 60, hrv: 40, tempDeviation: 0,
+  symptomMax: null, symptomsByType: {}, symptoms: [], bleeding: false, ...over,
 });
 
 describe("toRows", () => {
@@ -12,7 +12,11 @@ describe("toRows", () => {
     const [r] = toRows([day("2026-01-02", { symptomsByType: { night_sweats: 3 }, symptomMax: 3 }), ]);
     expect(r.ts).toBe(Date.UTC(2026, 0, 2));
     expect(r.nightSweats).toBe(3);
+    const [b] = toRows([day("2026-01-04", { bleeding: true })]);
+    expect(b.bleeding).toBe(1);
     const [q] = toRows([day("2026-01-03")]);
+    expect(q.bleeding).toBe(0);
+    expect(q.deepSleepMinutes).toBe(60);
     expect(q.symptomMax).toBe(0);
     expect(q.nightSweats).toBe(0);
   });
@@ -54,5 +58,17 @@ describe("describeLab", () => {
   });
   it("copes with missing reference bounds", () => {
     expect(describeLab(lab({ refLow: null, refHigh: null, flag: "normal" }))).toBe("Ferritin 28 ng/mL, no reference range recorded");
+  });
+});
+
+describe("timeDomain", () => {
+  it("covers the data rows and any lab outside them", () => {
+    const rows = toRows([day("2026-01-10"), day("2026-01-20")]);
+    const labs = [{ date: "2026-01-05" }, { date: "2026-01-25" }, { date: "2026-01-12" }];
+    expect(timeDomain(rows, labs)).toEqual({ minTs: Date.UTC(2026, 0, 5), maxTs: Date.UTC(2026, 0, 25) });
+  });
+  it("is just the rows when labs are inside", () => {
+    const rows = toRows([day("2026-01-10"), day("2026-01-20")]);
+    expect(timeDomain(rows, [{ date: "2026-01-15" }])).toEqual({ minTs: Date.UTC(2026, 0, 10), maxTs: Date.UTC(2026, 0, 20) });
   });
 });

@@ -71,6 +71,20 @@ function load(day: number): number {
   return 0.25 + 0.75 * Math.exp(-(day - 60) / 18);
 }
 
+/** Short free-text notes attached (without consuming RNG) to the first symptom row of these days. */
+const NOTES: Record<number, string> = {
+  12: "Period started; tired and achy",
+  38: "Woke twice, sheets damp",
+  46: "Heavy bleeding, lasted most of the week",
+  52: "Hot flash during a meeting",
+  57: "Hard to find words at work",
+  60: "Third night in a row of sweats",
+  63: "First day with the patch",
+  75: "Slept through the night",
+  90: "Mood steadier this week",
+  110: "Brief hot flash, otherwise fine",
+};
+
 const BLEEDING_DAYS = new Set([8, 9, 10, 11, 12, 44, 45, 46, 47, 48, 49, 50, 93, 94, 95, 96]);
 
 interface LabSpec {
@@ -161,6 +175,7 @@ export function buildStory(anchor: Date): Story {
     if (bleeding && dayRows.length === 0) {
       dayRows.push({ date, symptomType: "fatigue", severity: 2, cycleBleeding: true, notes: null });
     }
+    if (dayRows.length > 0 && NOTES[day]) dayRows[0].notes = NOTES[day];
     symptoms.push(...dayRows);
   }
 

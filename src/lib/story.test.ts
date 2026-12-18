@@ -66,6 +66,12 @@ describe("buildStory", () => {
     expect(prog?.endDate).toBeNull();
   });
 
+  it("includes short symptom notes on some days", () => {
+    const noted = story.symptoms.filter((x) => x.notes);
+    expect(noted.length).toBeGreaterThanOrEqual(5);
+    for (const n of noted) expect((n.notes as string).length).toBeLessThanOrEqual(140);
+  });
+
   it("is deterministic with integer severities 1-5", () => {
     expect(buildStory(anchor)).toEqual(story);
     for (const s of story.symptoms) {

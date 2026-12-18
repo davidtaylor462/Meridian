@@ -1,17 +1,34 @@
 import { prisma } from "./db";
-import type { Flag, SymptomType } from "./domain";
+import type { Flag, ReproductiveStage, SymptomType } from "./domain";
 
-export type RangeDays = 30 | 90 | 120;
+export type RangePreset = 14 | 30 | 90 | 120 | "all";
+
+export interface SymptomEntry {
+  type: SymptomType;
+  severity: number;
+  cycleBleeding: boolean;
+  notes: string | null;
+}
+export interface ProfileDTO {
+  id: string;
+  reproductiveStage: ReproductiveStage;
+  birthYear: number;
+  surgicalHistory: string[];
+  familyRisks: string[];
+  notes: string | null;
+}
 
 export interface DayPoint {
   date: string; // YYYY-MM-DD (UTC)
-  sleepHours: number | null;
-  deepSleepHours: number | null;
+  sleepMinutes: number | null;
+  deepSleepMinutes: number | null;
   rhr: number | null;
   hrv: number | null;
   tempDeviation: number | null;
   symptomMax: number | null;
   symptomsByType: Partial<Record<SymptomType, number>>;
+  symptoms: SymptomEntry[];
+  bleeding: boolean;
 }
 export interface LabPin {
   date: string;
@@ -29,11 +46,13 @@ export interface InterventionBar {
   category: string;
   start: string;
   end: string | null;
+  notes: string | null;
 }
 export interface Timeline {
   days: DayPoint[];
   labs: LabPin[];
   interventions: InterventionBar[];
+  profile: ProfileDTO | null;
 }
 
 export interface TimelineRows {
@@ -46,7 +65,13 @@ export interface TimelineRows {
     hrv: number;
     tempDeviation: number;
   }[];
-  symptoms: { date: Date; symptomType: string; severity: number }[];
+  symptoms: {
+    date: Date;
+    symptomType: string;
+    severity: number;
+    cycleBleeding?: boolean;
+    notes?: string | null;
+  }[];
   labs: {
     testDate: Date;
     biomarker: string;
@@ -63,11 +88,41 @@ export interface TimelineRows {
     dose: string | null;
     startDate: Date;
     endDate: Date | null;
+    notes?: string | null;
   }[];
+  profile?: {
+    id: string;
+    reproductiveStage: string;
+    birthYear: number;
+    surgicalHistory: string;
+    familyRisks: string;
+    notes: string | null;
+  } | null;
 }
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
-const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function parseList(raw: string): string[] {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const emptyDay = (date: string): DayPoint => ({
+  date,
+  sleepMinutes: null,
+  deepSleepMinutes: null,
+  rhr: null,
+  hrv: null,
+  tempDeviation: null,
+  symptomMax: null,
+  symptomsByType: {},
+  symptoms: [],
+  bleeding: false,
+});
 
 export function buildTimeline(rows: TimelineRows): Timeline {
   const byDay = new Map<string, DayPoint>();
@@ -75,29 +130,31 @@ export function buildTimeline(rows: TimelineRows): Timeline {
     const date = ymd(w.date);
     if (byDay.has(date)) continue; // one source per day in Phase 1
     byDay.set(date, {
-      date,
-      sleepHours: round1(w.sleepMinutes / 60),
-      deepSleepHours: Math.round((w.deepSleepMinutes / 60) * 100) / 100,
+      ...emptyDay(date),
+      sleepMinutes: w.sleepMinutes,
+      deepSleepMinutes: w.deepSleepMinutes,
       rhr: w.rhr,
       hrv: w.hrv,
       tempDeviation: w.tempDeviation,
-      symptomMax: null,
-      symptomsByType: {},
     });
   }
   for (const s of rows.symptoms) {
     const date = ymd(s.date);
     // A symptom logged on a day with no wearable data still gets a day (wearable values null).
     if (!byDay.has(date)) {
-      byDay.set(date, {
-        date, sleepHours: null, deepSleepHours: null, rhr: null, hrv: null,
-        tempDeviation: null, symptomMax: null, symptomsByType: {},
-      });
+      byDay.set(date, emptyDay(date));
     }
     const day = byDay.get(date)!;
     const type = s.symptomType as SymptomType;
     day.symptomsByType[type] = Math.max(day.symptomsByType[type] ?? 0, s.severity);
     day.symptomMax = Math.max(day.symptomMax ?? 0, s.severity);
+    day.symptoms.push({
+      type,
+      severity: s.severity,
+      cycleBleeding: s.cycleBleeding ?? false,
+      notes: s.notes ?? null,
+    });
+    if (s.cycleBleeding) day.bleeding = true;
   }
   return {
     days: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)),
@@ -120,18 +177,31 @@ export function buildTimeline(rows: TimelineRows): Timeline {
         category: i.category,
         start: ymd(i.startDate),
         end: i.endDate ? ymd(i.endDate) : null,
+        notes: i.notes ?? null,
       }))
       .sort((a, b) => a.start.localeCompare(b.start)),
+    profile: rows.profile
+      ? {
+          id: rows.profile.id,
+          reproductiveStage: rows.profile.reproductiveStage as ReproductiveStage,
+          birthYear: rows.profile.birthYear,
+          surgicalHistory: parseList(rows.profile.surgicalHistory),
+          familyRisks: parseList(rows.profile.familyRisks),
+          notes: rows.profile.notes,
+        }
+      : null,
   };
 }
 
-export function sliceRange(t: Timeline, range: RangeDays): Timeline {
-  if (t.days.length === 0) return { days: [], labs: [], interventions: [] };
+export function sliceRange(t: Timeline, range: RangePreset): Timeline {
+  if (t.days.length === 0) return { ...t, days: [], labs: [], interventions: [] };
+  if (range === "all") return t;
   const to = t.days[t.days.length - 1].date;
   // Window is `range` calendar days ending on the last day with data, even if data has gaps.
   const from = new Date(Date.parse(`${to}T00:00:00Z`) - (range - 1) * 864e5).toISOString().slice(0, 10);
   const days = t.days.filter((d) => d.date >= from);
   return {
+    ...t,
     days,
     labs: t.labs.filter((l) => l.date >= from),
     interventions: t.interventions.filter((i) => i.start <= to && (i.end === null || i.end >= from)),
@@ -139,11 +209,12 @@ export function sliceRange(t: Timeline, range: RangeDays): Timeline {
 }
 
 export async function loadTimeline(): Promise<Timeline> {
-  const [wearables, symptoms, labs, interventions] = await Promise.all([
+  const [wearables, symptoms, labs, interventions, profile] = await Promise.all([
     prisma.wearableDailyMetric.findMany({ orderBy: { date: "asc" } }),
     prisma.symptomLog.findMany(),
     prisma.labResult.findMany({ orderBy: { testDate: "asc" } }),
     prisma.intervention.findMany({ orderBy: { startDate: "asc" } }),
+    prisma.medicalProfile.findFirst(),
   ]);
-  return buildTimeline({ wearables, symptoms, labs, interventions });
+  return buildTimeline({ wearables, symptoms, labs, interventions, profile });
 }

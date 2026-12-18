@@ -2,7 +2,10 @@ import type { DayPoint, LabPin } from "./timeline";
 
 export type Row = { ts: number } & Record<string, number | null>;
 
-const DAY_MS = 864e5;
+export const DAY_MS = 864e5;
+
+/** Shared X domain for every track: half a day of padding so first/last bars are not clipped. */
+export const padDomain = (minTs: number, maxTs: number): [number, number] => [minTs - DAY_MS / 2, maxTs + DAY_MS / 2];
 
 export const tsOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
@@ -10,13 +13,14 @@ export const tsOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
 export function toRows(days: DayPoint[]): Row[] {
   return days.map((d) => ({
     ts: tsOf(d.date),
-    sleepHours: d.sleepHours,
-    deepSleepHours: d.deepSleepHours,
+    sleepMinutes: d.sleepMinutes,
+    deepSleepMinutes: d.deepSleepMinutes,
     rhr: d.rhr,
     hrv: d.hrv,
     tempDeviation: d.tempDeviation,
     symptomMax: d.symptomMax ?? 0,
     nightSweats: d.symptomsByType.night_sweats ?? 0,
+    bleeding: d.bleeding ? 1 : 0,
   }));
 }
 
@@ -59,4 +63,10 @@ export function describeLab(l: LabPin): string {
   const where =
     l.flag === "low" ? "below the" : l.flag === "high" ? "above the" : "within the";
   return `${head}, ${where} reference range ${range}`;
+}
+
+/** X extent for all tracks: the data rows, widened to include any lab panel dated outside them. */
+export function timeDomain(rows: Row[], labs: { date: string }[]): { minTs: number; maxTs: number } {
+  const stamps = [...rows.map((r) => r.ts), ...labs.map((l) => tsOf(l.date))];
+  return { minTs: Math.min(...stamps), maxTs: Math.max(...stamps) };
 }
